@@ -80,6 +80,62 @@
       <div class="flag-large" id="flagLarge">🌐</div>
     </section>
 
+    <!-- 归属地图 -->
+    <section class="card" id="mapCard" data-module="map">
+      <div class="card-head-row">
+        <h2 class="card-title">🗺️ 归属地点</h2>
+        <span class="map-coords" id="mapCoords">--</span>
+        <button class="drag-handle" aria-label="拖动调整模块顺序" title="拖动调整模块顺序">
+          <svg width="12" height="16" viewBox="0 0 12 16" aria-hidden="true"><circle cx="3" cy="3" r="1.7"/><circle cx="9" cy="3" r="1.7"/><circle cx="3" cy="8" r="1.7"/><circle cx="9" cy="8" r="1.7"/><circle cx="3" cy="13" r="1.7"/><circle cx="9" cy="13" r="1.7"/></svg>
+        </button>
+      </div>
+      <div class="map-tabs">
+        <button class="mtab active" data-src="gaode">高德</button>
+        <button class="mtab" data-src="google">谷歌</button>
+        <button class="mtab" data-src="esri">卫星</button>
+        <button class="mtab" data-src="esri-street">街道</button>
+        <button class="mtab" data-src="carto">国际</button>
+      </div>
+      <div id="mapWrap" class="map-wrap">
+        <iframe id="mapFrame" class="map-frame" loading="lazy"></iframe>
+      </div>
+    </section>
+
+    <!-- 人机流量对比 -->
+    <section class="card" id="trafficCard" data-module="traffic">
+      <div class="card-head-row">
+        <h2 class="card-title">🤖 人 vs 机 流量构成对比</h2>
+        <button class="drag-handle" aria-label="拖动调整模块顺序" title="拖动调整模块顺序">
+          <svg width="12" height="16" viewBox="0 0 12 16" aria-hidden="true"><circle cx="3" cy="3" r="1.7"/><circle cx="9" cy="3" r="1.7"/><circle cx="3" cy="8" r="1.7"/><circle cx="9" cy="8" r="1.7"/><circle cx="3" cy="13" r="1.7"/><circle cx="9" cy="13" r="1.7"/></svg>
+        </button>
+      </div>
+      <p class="hint">根据当前 IP 的行为特征与信誉库估算的流量占比（模拟评估）。</p>
+      <div class="stacked-bar">
+        <div class="bar-human" id="barHuman"></div>
+        <div class="bar-bot" id="barBot"></div>
+        <div class="bar-abuse" id="barAbuse"></div>
+      </div>
+      <div class="legend">
+        <span class="lg"><i class="dot d-human"></i> 真人流量</span>
+        <span class="lg"><i class="dot d-bot"></i> 机器人/爬虫</span>
+        <span class="lg"><i class="dot d-abuse"></i> 恶意流量</span>
+      </div>
+      <div class="traffic-cols">
+        <div class="tcol">
+          <b id="tHuman" class="tval c-human">--</b>
+          <span>真人占比</span>
+        </div>
+        <div class="tcol">
+          <b id="tBot" class="tval c-bot">--</b>
+          <span>机器人占比</span>
+        </div>
+        <div class="tcol">
+          <b id="tAbuse" class="tval c-abuse">--</b>
+          <span>恶意占比</span>
+        </div>
+      </div>
+    </section>
+
     <!-- 基本信息 -->
     <section class="card" id="infoCard" data-module="info">
       <div class="card-head-row">
@@ -116,91 +172,6 @@
         <span id="clockTime" class="clock-time">--:--:--</span>
         <span id="clockTz" class="clock-tz">--</span>
         <span id="clockUtc" class="clock-utc">UTC --</span>
-      </div>
-    </section>
-
-    <!-- 归属地图 -->
-    <section class="card" id="mapCard" data-module="map">
-      <div class="card-head-row">
-        <h2 class="card-title">🗺️ 归属地点</h2>
-        <span class="map-coords" id="mapCoords">--</span>
-        <button class="drag-handle" aria-label="拖动调整模块顺序" title="拖动调整模块顺序">
-          <svg width="12" height="16" viewBox="0 0 12 16" aria-hidden="true"><circle cx="3" cy="3" r="1.7"/><circle cx="9" cy="3" r="1.7"/><circle cx="3" cy="8" r="1.7"/><circle cx="9" cy="8" r="1.7"/><circle cx="3" cy="13" r="1.7"/><circle cx="9" cy="13" r="1.7"/></svg>
-        </button>
-      </div>
-      <div class="map-tabs">
-        <button class="mtab active" data-src="gaode">高德</button>
-        <button class="mtab" data-src="google">谷歌</button>
-        <button class="mtab" data-src="esri">卫星</button>
-        <button class="mtab" data-src="esri-street">街道</button>
-        <button class="mtab" data-src="carto">国际</button>
-      </div>
-      <div id="mapWrap" class="map-wrap">
-        <iframe id="mapFrame" class="map-frame" loading="lazy"></iframe>
-      </div>
-    </section>
-
-    <!-- 纯净度评分 -->
-    <section class="card" id="pureCard" data-module="purity">
-      <div class="card-head-row">
-        <h2 class="card-title">🛡️ IP 纯净度 &amp; 风控评分</h2>
-        <button class="drag-handle" aria-label="拖动调整模块顺序" title="拖动调整模块顺序">
-          <svg width="12" height="16" viewBox="0 0 12 16" aria-hidden="true"><circle cx="3" cy="3" r="1.7"/><circle cx="9" cy="3" r="1.7"/><circle cx="3" cy="8" r="1.7"/><circle cx="9" cy="8" r="1.7"/><circle cx="3" cy="13" r="1.7"/><circle cx="9" cy="13" r="1.7"/></svg>
-        </button>
-      </div>
-      <div class="score-row">
-        <div class="score-ring-wrap">
-          <svg viewBox="0 0 120 120" class="score-ring">
-            <circle cx="60" cy="60" r="52" class="ring-bg"/>
-            <circle id="ringFg" cx="60" cy="60" r="52" class="ring-fg"/>
-          </svg>
-          <div class="score-num-wrap">
-            <b id="scoreNum" class="score-num">--</b>
-            <span class="score-label">纯净度</span>
-          </div>
-        </div>
-        <div class="score-side">
-          <div class="score-level" id="scoreLevel">检测中</div>
-          <div class="score-desc" id="scoreDesc">--</div>
-        </div>
-      </div>
-      <div class="metrics" id="metrics">
-        <!-- 动态渲染指标 -->
-      </div>
-    </section>
-
-    <!-- 人机流量对比 -->
-    <section class="card" id="trafficCard" data-module="traffic">
-      <div class="card-head-row">
-        <h2 class="card-title">🤖 人 vs 机 流量构成对比</h2>
-        <button class="drag-handle" aria-label="拖动调整模块顺序" title="拖动调整模块顺序">
-          <svg width="12" height="16" viewBox="0 0 12 16" aria-hidden="true"><circle cx="3" cy="3" r="1.7"/><circle cx="9" cy="3" r="1.7"/><circle cx="3" cy="8" r="1.7"/><circle cx="9" cy="8" r="1.7"/><circle cx="3" cy="13" r="1.7"/><circle cx="9" cy="13" r="1.7"/></svg>
-        </button>
-      </div>
-      <p class="hint">根据当前 IP 的行为特征与信誉库估算的流量占比（模拟评估）。</p>
-      <div class="stacked-bar">
-        <div class="bar-human" id="barHuman"></div>
-        <div class="bar-bot" id="barBot"></div>
-        <div class="bar-abuse" id="barAbuse"></div>
-      </div>
-      <div class="legend">
-        <span class="lg"><i class="dot d-human"></i> 真人流量</span>
-        <span class="lg"><i class="dot d-bot"></i> 机器人/爬虫</span>
-        <span class="lg"><i class="dot d-abuse"></i> 恶意流量</span>
-      </div>
-      <div class="traffic-cols">
-        <div class="tcol">
-          <b id="tHuman" class="tval c-human">--</b>
-          <span>真人占比</span>
-        </div>
-        <div class="tcol">
-          <b id="tBot" class="tval c-bot">--</b>
-          <span>机器人占比</span>
-        </div>
-        <div class="tcol">
-          <b id="tAbuse" class="tval c-abuse">--</b>
-          <span>恶意占比</span>
-        </div>
       </div>
     </section>
 

@@ -22,7 +22,11 @@ function fetchT(url, opts, ms) {
   opts = opts || {};
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), ms || 10000);
-  return fetch(url, Object.assign({}, opts, { signal: ac.signal }))
+  // 检测类请求统一在 URL 追加时间戳参数主动击穿 HTTP 缓存（壳层 WebView 已改回 LOAD_DEFAULT,
+  // 是否读缓存由服务端缓存头决定; 归属地/纯净度/DoH 结果必须每次实时 ——
+  // 同 index.html 里 app.js?v=13 的手工击穿方式）
+  const bustUrl = url + (url.indexOf('?') >= 0 ? '&' : '?') + '_=' + Date.now();
+  return fetch(bustUrl, Object.assign({}, opts, { signal: ac.signal }))
     .finally(() => clearTimeout(timer));
 }
 
@@ -308,7 +312,7 @@ function startClock(offsetSec) {
 /* ---------------- 地图 ---------------- */
 /* 本地 Leaflet 地图页（map.html）：瓦片源直连实测可用（OSM/天地图被墙或不允许 iframe，v1.6 移除） */
 let mapReady = false;
-let mapPending = false;
+let mapPending = false; // postIpToMap 时 iframe 尚未 load 的待发标记, load 回调里补发
 
 function mapFrameUrl() {
   const lat = state.info && typeof state.info.lat === 'number' ? state.info.lat : 0;
@@ -318,6 +322,9 @@ function mapFrameUrl() {
 }
 
 function postIpToMap() {
+  // iframe 未 load 完成时 map.html 内部的 message 监听器还没挂上, postMessage 会静默丢失 ——
+  // 此时置 mapPending 标记直接返回, 待 load 回调里补发（修复冷启动首次定位丢失的时序 bug）
+  if (!mapReady) { mapPending = true; return; }
   const lat = state.info && typeof state.info.lat === 'number' ? state.info.lat : 0;
   const lon = state.info && typeof state.info.lon === 'number' ? state.info.lon : 0;
   const frame = $('mapFrame');
@@ -334,14 +341,17 @@ function renderMap() {
   const lon = state.info && typeof state.info.lon === 'number' ? state.info.lon : 0;
   $('mapCoords').textContent = lat.toFixed(4) + ', ' + lon.toFixed(4);
   const frame = $('mapFrame');
-  if (!mapReady) {
-    mapPending = true;
+  if (!frame.src) {
+    // 首次: 带上当前坐标直接加载, 省一次 postMessage 往返
     frame.src = mapFrameUrl();
     return;
   }
   postIpToMap();
 }
 
+// 页面一打开就预载地图页(默认中心), IP 查完后 postMessage 精准定位 —
+// 瓦片下载与 API 查询并行, 首次渲染显著提速
+$('mapFrame').src = 'map.html';
 $('mapFrame').addEventListener('load', function () {
   mapReady = true;
   if (mapPending) { mapPending = false; postIpToMap(); }
@@ -356,18 +366,9 @@ document.querySelectorAll('.mtab').forEach(b => b.addEventListener('click', func
 }));
 
 /* ---------------- 纯净度渲染 ---------------- */
+/* 纯净度评分卡已并入 Hero 卡的醒目环（独立的 pureCard 卡片与其重复，已移除） */
 function renderPurity(p) {
-  $('scoreNum').textContent = p.score;
-  $('scoreLevel').textContent = p.level.split(' ')[1] || p.level;
-  $('scoreLevel').style.color = p.levelColor;
-  $('scoreDesc').textContent = p.desc;
-  // 环
-  const circ = 2 * Math.PI * 52;
-  $('ringFg').style.strokeDasharray = circ;
-  setTimeout(() => { $('ringFg').style.strokeDashoffset = circ * (1 - p.score / 100); }, 60);
-  $('ringFg').style.stroke = p.score >= 70 ? 'var(--good)' : (p.score >= 50 ? 'var(--warn)' : 'var(--danger)');
-
-  /* --- Hero 醒目纯净度同步 --- */
+  /* --- Hero 醒目纯净度 --- */
   const hpColor = p.score >= 70 ? 'var(--good)' : (p.score >= 50 ? 'var(--warn)' : 'var(--danger)');
   const hpCirc = 2 * Math.PI * 27;
   const hpRingFg = $('hpRingFg');
@@ -383,31 +384,7 @@ function renderPurity(p) {
   $('hpDesc').textContent = p.score >= 85 ? '纯净度优秀，直连该 IP 风控极低'
     : p.score >= 70 ? '纯净度良好，大部分场景可用'
     : p.score >= 50 ? '存在一定风控信号，注意识别' : '纯净度低，高风险';
-
-  const wrap = $('metrics');
-  wrap.textContent = '';
-  p.metrics.forEach(m => {
-    const color = m.good ? 'var(--good)' : (m.val <= 35 ? 'var(--mid)' : 'var(--danger)');
-    const row = document.createElement('div');
-    row.className = 'metric';
-    const name = document.createElement('span');
-    name.className = 'metric-name';
-    name.textContent = m.name + (m.good ? ' ✅' : ' ⚠️');
-    const bar = document.createElement('div');
-    bar.className = 'metric-bar';
-    const fill = document.createElement('div');
-    fill.className = 'metric-fill';
-    fill.style.width = '0%';
-    fill.style.background = color;
-    bar.appendChild(fill);
-    const val = document.createElement('span');
-    val.className = 'metric-val';
-    val.style.color = color;
-    val.textContent = m.val + '%';
-    row.appendChild(name); row.appendChild(bar); row.appendChild(val);
-    wrap.appendChild(row);
-    setTimeout(() => { fill.style.width = m.val + '%'; }, 80);
-  });
+  $('hpDesc').style.color = p.levelColor;
 }
 
 /* ---------------- 人机流量渲染 ---------------- */

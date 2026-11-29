@@ -30,6 +30,8 @@ public class MainActivity extends AppCompatActivity {
         s.setDomStorageEnabled(true);
         s.setDatabaseEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
+        // 默认缓存策略: 是否读缓存由服务端缓存头决定（地图瓦片仍受益于缓存）;
+        // 检测类 API 由 app.js 在 URL 统一追加时间戳参数主动击穿, 避免重新检测时读到上一次的结果
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
 
         // 通过 https 虚拟域提供 assets 页面：页面获得正常 Web 源，

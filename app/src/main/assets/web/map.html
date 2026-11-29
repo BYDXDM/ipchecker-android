@@ -91,7 +91,7 @@ function setSource(key) {
   if (cur) map.removeLayer(cur);
   var s = SOURCES[key];
   if (!layers[key]) {
-    layers[key] = L.tileLayer(s.url, { subdomains: s.sub || 'abc', maxZoom: s.max || 18 });
+    layers[key] = L.tileLayer(s.url, { subdomains: s.sub || 'abc', maxZoom: s.max || 18, keepBuffer: 4, updateWhenIdle: false });
     layers[key].on('tileload', function(){ tileOk = true; });
   }
   cur = layers[key]; curKey = key; cur.addTo(map);
