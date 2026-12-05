@@ -1,6 +1,6 @@
 /* ============================================
    IP DETECTOR - 主逻辑
-   数据源: ipwho.is / ip.sb / ip-api(经 Worker 代理)
+   数据源: 归属地 ipwho.is / ip.sb；信誉 ipapi.is + proxycheck.io（经 Worker 聚合，key 不下发到客户端）
    ============================================ */
 
 const $ = (id) => document.getElementById(id);
@@ -133,7 +133,7 @@ const PURITY_PROXY = 'https://ipdetector-purity.1161467182.workers.dev';
 
 /* ---------------- 纯净度评分（优先走 Worker 真实分，兜底本地启发） ---------------- */
 async function getPurity(ip) {
-  // 1. 优先调 Worker 信誉代理（真实 ip-api / IPQualityScore 服务端判定）
+  // 1. 优先调 Worker 信誉代理（ipapi.is + proxycheck.io 服务端聚合）
   try {
     const resp = await fetchT(PURITY_PROXY + '/lookup?ip=' + encodeURIComponent(ip), { mode: 'cors' });
     if (resp.ok) {
@@ -162,26 +162,43 @@ function levelFor(score) {
 }
 
 function mapProxyResult(d) {
+  // Worker 返回 { success, sources:[...], data:{ geo, flags, risk, abuse, type, keyed } }
+  const data = (d && d.data) || {};
+  const f = data.flags || {};
+  const g = data.geo || {};
   const metrics = [];
-  const pv = d.proxy && d.proxy.value;
-  const hv = d.hosting && d.hosting.value;
-  const tv = d.tor && d.tor.value;
-  const bv = d.bot && d.bot.value;
-  const dv = d.datacenter && d.datacenter.value;
   const add = (name, val, good, desc) => metrics.push({ name, val, good, desc });
-  if (hv) add('托管商 / 数据中心', 72, false, '该 IP 属于云服务/托管商（数据中心）。');
-  else add('托管商 / 数据中心', 6, true, '家用/移动/运营商接入，非托管商。');
-  if (pv || tv) add('代理 / VPN / TOR', 88, false, '检测到代理/VPN/TOR 出口特征。');
-  else add('代理 / VPN / TOR', 8, true, '未见代理/VPN/TOR 出口特征。');
-  const isCDN = d.org && /cloudflare|fastly|akamai|cloudfront/i.test(d.org);
-  if (isCDN || dv) add('CDN / 公共出口', 62, false, '该 IP 是 CDN/数据中心节点。');
-  else add('CDN / 公共出口', 9, true, '非 CDN 出口，属于普通接入。');
-  const hasLoc = !!(d.latitude && d.longitude && d.latitude !== 0);
+
+  const hosting = f.datacenter === true;
+  const isTor = f.tor === true;
+  const isVpn = f.vpn === true;
+  const isProxy = f.proxy === true;
+  const abuseCnt = typeof data.abuse === 'number' ? data.abuse : 0;
+  const abuser = f.abuser === true || abuseCnt > 0;
+  const risk = typeof data.risk === 'number' ? data.risk : null;
+
+  add('托管商 / 数据中心', hosting ? 72 : 6, !hosting,
+    hosting ? '该 IP 属于云服务/托管商（数据中心）。' : '家用/移动/运营商接入，非托管商。');
+
+  const proxyVal = isTor ? 92 : (isVpn ? 88 : (isProxy ? 80 : 8));
+  add('代理 / VPN / TOR', proxyVal, proxyVal < 50,
+    isTor ? 'TOR 出口节点。' : isVpn ? 'VPN 出口节点。' : isProxy ? '已知开放代理。' : '未见代理/VPN/TOR 出口特征。');
+
+  add('滥用 / 黑名单', abuser ? 78 : 8, !abuser,
+    abuser ? ('被滥用情报源标记' + (abuseCnt ? '（' + abuseCnt + ' 个来源）' : '') + '。') : '未见滥用/黑名单记录。');
+
+  const hasLoc = typeof g.lat === 'number' && typeof g.lon === 'number' && (g.lat !== 0 || g.lon !== 0);
   add('定位可信度', hasLoc ? 7 : 42, hasLoc, hasLoc ? '归属地定位可靠。' : '归属地定位不精确。');
-  add('信誉/机器人检测', bv ? 60 : 12, !bv, bv ? '检测到机器人/爬虫特征。' : '未见机器人/爬虫特征。');
+
+  const riskVal = risk === null ? (abuser ? 50 : 12)
+    : risk >= 85 ? 90 : risk >= 60 ? 65 : risk >= 30 ? 35 : 10;
+  add('风控评分', riskVal, riskVal < 40,
+    risk === null ? '数据源未给出风险分。' : '数据源风险分 ' + risk + ' / 100。');
+
   const score = scoreFromMetrics(metrics);
   const tier = levelFor(score);
-  return { score, ...tier, metrics, source: d.source || 'proxy' };
+  const src = Array.isArray(d.sources) && d.sources.length ? d.sources.join(' + ') : (d.source || 'proxy');
+  return { score, ...tier, metrics, source: src, flags: f, type: data.type || null, keyed: data.keyed === true };
 }
 
 function fallbackPurity(ip) {
@@ -198,11 +215,11 @@ function fallbackPurity(ip) {
   add('ASN 信誉', 10, true, 'AS 番号无显著风控特征。');
   const score = scoreFromMetrics(metrics);
   const tier = levelFor(score);
-  return { score, ...tier, metrics, source: 'fallback' };
+  return { score, ...tier, metrics, source: 'fallback', flags: {} };
 }
 
 /* ---------------- 人机流量对比 ---------------- */
-function trafficCalc(score, info) {
+function trafficCalc(score, info, purity) {
   // 基于纯净度 + 真实特征 启发人/机/恶意占比
   let human, bot, abuse;
   if (score >= 85)      { human = 74; bot = 20; abuse = 6; }
@@ -210,9 +227,10 @@ function trafficCalc(score, info) {
   else if (score >= 50) { human = 44; bot = 38; abuse = 18; }
   else if (score >= 25) { human = 28; bot = 45; abuse = 27; }
   else                  { human = 18; bot = 42; abuse = 40; }
-  // 真实特征修正
-  if (info && info.api_hosting === true) { human += 2; bot += 3; abuse -= 5; }
-  if (info && info.api_proxy === true)   { human -= 8; bot += 5; abuse += 3; }
+  // 真实特征修正（信誉库 flags 优先，旧归属地字段兜底）
+  const f = (purity && purity.flags) || {};
+  if (f.datacenter === true || (info && info.api_hosting === true)) { human += 2; bot += 3; abuse -= 5; }
+  if (f.vpn === true || f.tor === true || f.proxy === true || (info && info.api_proxy === true)) { human -= 8; bot += 5; abuse += 3; }
   // 兜底到合法区间
   human = Math.max(5, Math.min(92, Math.round(human)));
   bot = Math.max(3, Math.min(90, Math.round(bot)));
@@ -381,9 +399,11 @@ function renderPurity(p) {
   const lvlTxt = p.level.includes('优秀') ? '优秀' : p.level.includes('良好') ? '良好' : p.level.includes('一般') ? '一般' : '高风险';
   $('hpLevel').textContent = lvlTxt;
   $('hpLevel').style.color = hpColor;
-  $('hpDesc').textContent = p.score >= 85 ? '纯净度优秀，直连该 IP 风控极低'
+  const desc = p.score >= 85 ? '纯净度优秀，直连该 IP 风控极低'
     : p.score >= 70 ? '纯净度良好，大部分场景可用'
     : p.score >= 50 ? '存在一定风控信号，注意识别' : '纯净度低，高风险';
+  const srcTxt = p.source === 'fallback' ? '本地启发（未取到信誉数据）' : p.source;
+  $('hpDesc').textContent = desc + ' · 依据 ' + srcTxt;
   $('hpDesc').style.color = p.levelColor;
 }
 
@@ -437,7 +457,7 @@ async function loadForIp(ip) {
     renderHero();
     renderInfo();
     renderPurity(state.pureData);
-    renderTraffic(trafficCalc(state.pureData.score, state.info));
+    renderTraffic(trafficCalc(state.pureData.score, state.info, state.pureData));
     renderMap();
     $('ipv4Val').textContent = state.v4 || '--';
     $('ipv6Val').textContent = state.v6 || '--';

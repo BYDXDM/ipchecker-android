@@ -42,7 +42,7 @@
       <input id="qIpInput" class="qinput" type="text" placeholder="输入 IPv4/IPv6，如 8.8.8.8 或 114.114.114.114" />
       <button id="btnLookup" class="action-btn qbtn">查询</button>
     </div>
-    <p class="hint">输入要检测的 IP，实时返回它的归属地、纯净度、WebRTC 与 DNS 结论。查询他人 IP 时，WebRTC/DNS 结果仅针对你自己的设备。</p>
+    <p class="hint">输入要检测的 IP，实时返回它的归属地、纯净度、WebRTC 与 DNS 结论。查询他人 IP 时，WebRTC/DNS 结果仅针对你自己的设备。纯净度由第三方信誉库（ipapi.is、proxycheck.io）经中转服务聚合，仅发送被查询的 IP。</p>
   </div>
 
   <!-- ============ 可排序模块区 ============ -->
@@ -109,7 +109,7 @@
           <svg width="12" height="16" viewBox="0 0 12 16" aria-hidden="true"><circle cx="3" cy="3" r="1.7"/><circle cx="9" cy="3" r="1.7"/><circle cx="3" cy="8" r="1.7"/><circle cx="9" cy="8" r="1.7"/><circle cx="3" cy="13" r="1.7"/><circle cx="9" cy="13" r="1.7"/></svg>
         </button>
       </div>
-      <p class="hint">根据当前 IP 的行为特征与信誉库估算的流量占比（模拟评估）。</p>
+      <p class="hint">根据纯净度评分与信誉库标记（数据中心 / VPN / TOR / 代理 / 滥用记录）估算的流量占比，非实测抓包。</p>
       <div class="stacked-bar">
         <div class="bar-human" id="barHuman"></div>
         <div class="bar-bot" id="barBot"></div>
@@ -215,6 +215,6 @@
 
 </main>
 
-<script src="app.js?v=13"></script>
+<script src="app.js?v=14"></script>
 </body>
 </html>

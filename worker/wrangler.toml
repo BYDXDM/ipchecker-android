@@ -1,0 +1,9 @@
+name = "ipdetector-purity"
+main = "src/index.js"
+compatibility_date = "2024-11-01"
+
+# 密钥不要写在这里，用：
+#   npx wrangler secret put IPAPIIS_KEY
+#   npx wrangler secret put PROXYCHECK_KEY
+[vars]
+CACHE_TTL = "3600"

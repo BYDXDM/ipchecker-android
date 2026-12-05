@@ -1,0 +1,5 @@
+{
+  "name": "ipdetector-purity-worker",
+  "private": true,
+  "type": "module"
+}
