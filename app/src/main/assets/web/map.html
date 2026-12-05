@@ -9,26 +9,30 @@
   html,body{margin:0;height:100%;background:#0d1526;overflow:hidden}
   #map{position:absolute;inset:0}
   .leaflet-container{background:#0d1526;font:12px/1.4 -apple-system,'HarmonyOS Sans','Microsoft YaHei',sans-serif}
-  .leaflet-popup-content-wrapper{background:#1a2438;color:#e8edf6;border:1px solid #2b3a5c;border-radius:10px}
+  .leaflet-popup-content-wrapper{background:#1a2438;color:#e8edf6;border:1px solid #2b3a5c;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.45)}
   .leaflet-popup-tip{background:#1a2438;border:1px solid #2b3a5c}
-  .map-note{position:absolute;left:6px;bottom:4px;z-index:1000;color:#7d8db1;font-size:10px;text-shadow:0 1px 2px rgba(0,0,0,.8);pointer-events:none}
-  .mnav{position:absolute;top:8px;right:8px;z-index:1000;display:flex;gap:6px}
-  .mnav button{background:rgba(26,36,56,.92);border:1px solid #2b3a5c;color:#aebad6;padding:5px 10px;border-radius:8px;font-size:12px;cursor:pointer;transition:.15s}
-  .mnav button.active{color:#fff;border-color:#4d7cff;background:#1f2d52}
+  .leaflet-popup-content{margin:9px 12px;line-height:1.5}
+  .leaflet-bar{border:none!important;box-shadow:0 2px 8px rgba(0,0,0,.45)}
+  .leaflet-control-zoom a{background:rgba(26,36,56,.92)!important;color:#cfd9ee!important;border-color:#2b3a5c!important}
+  .leaflet-control-zoom a:hover{background:#1f2d52!important;color:#fff!important}
+  .map-note{position:absolute;left:6px;bottom:4px;z-index:1000;color:#8fa2c6;font-size:10px;text-shadow:0 1px 2px rgba(0,0,0,.85);pointer-events:none}
+  /* 纯 CSS 图钉：不依赖 leaflet/images/（仓库里没有该目录，默认图标会 404 显示破图） */
+  .pin{width:28px;height:28px;position:relative}
+  .pin i{position:absolute;left:1px;top:1px;width:24px;height:24px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);
+    background:linear-gradient(135deg,#5b8cff,#38e0c0);border:2px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,.55)}
+  .pin b{position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:#0d1526}
+  .pin-tag{background:rgba(13,21,38,.88);border:1px solid #2b3a5c;color:#dbe4f5;font-size:11px;font-weight:600;
+    padding:2px 7px;border-radius:7px;box-shadow:0 2px 8px rgba(0,0,0,.45);white-space:nowrap}
+  .pin-tag::before{display:none}
+  .pop-t{font-size:13px;font-weight:600;color:#e8edf6}
+  .pop-s{font-size:11px;color:#9fb0cf;margin-top:3px}
 </style>
 </head>
 <body>
 <div id="map"></div>
-<div class="mnav" id="mnav">
-  <button data-src="gaode" class="active">高德</button>
-  <button data-src="google">谷歌</button>
-  <button data-src="esri">卫星</button>
-  <button data-src="esri-street">街道</button>
-  <button data-src="carto">国际</button>
-</div>
-<div class="map-note" id="mapNote">高德地图 · GCJ-02 坐标已纠偏</div>
+<div class="map-note" id="mapNote">高德地图</div>
 <script>
-/* 境内判定：高德瓦片是 GCJ-02，纠偏只应作用于中国境内坐标；境外（如代理出口在美国）直接用原坐标 */
+/* 境内判定：高德瓦片是 GCJ-02，纠偏只应作用于中国境内坐标；境外直接用原坐标 */
 function inChina(lat, lon) {
   return lat >= 0.8293 && lat <= 55.8271 && lon >= 72.004 && lon <= 137.8347;
 }
@@ -52,18 +56,29 @@ function wgs2gcj(lat, lon) {
   dLon = (dLon * 180) / (a / sqrtMagic * Math.cos(radLat) * Math.PI);
   return [lat + dLat, lon + dLon];
 }
+/* 高德瓦片实测只有中国境内有细节：成田 z13 只有 179 字节空白，北京 z13 有 15KB。
+   所以境外坐标不要停在高德源上，默认由宿主页按 IP 归属国选源（CN→gaode，其它→esri-street）。 */
 var SOURCES = {
-  'gaode':      { url: 'https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}', sub: '1234', max: 18, attr: '高德地图', note: '高德地图 · GCJ-02 坐标已纠偏', fallback: null },
-  'google':     { url: 'https://mt{s}.google.com/vt/lyrs=m&hl=zh-CN&x={x}&y={y}&z={z}', sub: '0123', max: 20, attr: 'Google 地图', note: 'Google 地图（查代理 IP / VPN 在线时可用）', fallback: 'gaode' },
-  'esri':       { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', attr: 'Esri 卫星', note: 'Esri World Imagery', fallback: 'gaode' },
-  'esri-street':{ url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', attr: 'Esri 街道', note: 'Esri World Street Map', fallback: 'gaode' },
-  'carto':      { url: 'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png', max: 19, attr: 'CARTO', note: 'CARTO Voyager（OSM 数据）', fallback: 'gaode' }
+  'gaode':      { url: 'https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}', sub: '1234', max: 18, attr: '高德地图', fallback: 'esri-street' },
+  'google':     { url: 'https://mt{s}.google.com/vt/lyrs=m&hl=zh-CN&x={x}&y={y}&z={z}', sub: '0123', max: 20, attr: 'Google 地图', fallback: 'esri-street' },
+  'esri':       { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', attr: 'Esri 卫星', fallback: 'esri-street' },
+  'esri-street':{ url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', attr: 'Esri 街道', fallback: 'gaode' },
+  'carto':      { url: 'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png', max: 19, attr: 'CARTO', fallback: 'esri-street' }
 };
-var map = L.map('map', { zoomControl: true, attributionControl: false }).setView([39.9, 116.4], 11);
+/* 初始世界视图：等宿主页发来 set-ip 再放大，避免先闪一下北京 */
+var map = L.map('map', { zoomControl: true, attributionControl: false, worldCopyJump: true }).setView([20, 0], 2);
 var layers = {}, cur = null, curKey = null;
-/* URL ?src= 指定初始源（不存在该键则用默认高德） */
-var initSrc = new URLSearchParams(location.search).get('src');
 var tileOk = false, loadProbe = null;
+var lastWgs = null, lastTitle = '', lastSub = '', lastCoord = '', lastTag = '';
+
+function noteFor(key) {
+  var s = SOURCES[key];
+  if (!s) return '';
+  if (key === 'gaode' && lastWgs && !inChina(lastWgs[0], lastWgs[1])) {
+    return '高德地图 · 该点在中国境外，此源几乎没有细节，可切「街道 / 国际」';
+  }
+  return s.attr + (key === 'gaode' ? ' · GCJ-02 坐标已纠偏' : '');
+}
 function armFallback(key) {
   clearTimeout(loadProbe);
   tileOk = false;
@@ -78,16 +93,36 @@ function armFallback(key) {
     }
   }, 6000);
 }
-/* 记录最近一次收到的 WGS-84 坐标，切源后按新坐标系重放标记 */
-var lastWgs = null;
+var PIN = L.divIcon({ className: '', iconSize: [28, 28], iconAnchor: [14, 28], popupAnchor: [0, -26],
+  html: '<div class="pin"><i></i><b></b></div>' });
+function popupNode(title, sub, coord) {
+  var box = document.createElement('div');
+  var t = document.createElement('div'); t.className = 'pop-t'; t.textContent = title; box.appendChild(t);
+  if (sub) { var s = document.createElement('div'); s.className = 'pop-s'; s.textContent = sub; box.appendChild(s); }
+  if (coord) { var c = document.createElement('div'); c.className = 'pop-s'; c.style.fontFamily = 'monospace'; c.textContent = coord; box.appendChild(c); }
+  return box;
+}
+/* 范围环半径随缩放走：屏幕上恒定约 26px，缩到国家尺度时仍看得见 */
+function ringRadius() {
+  var z = map.getZoom(), lat = map.getCenter().lat;
+  var mpp = 156543.03392 * Math.cos(lat * Math.PI / 180) / Math.pow(2, z);
+  return Math.max(300, mpp * 26);
+}
 function placeMarker() {
   if (!lastWgs) return;
   var ll = (curKey === 'gaode') ? wgs2gcj(lastWgs[0], lastWgs[1]) : lastWgs;
   if (window._ipMarker) map.removeLayer(window._ipMarker);
-  window._ipMarker = L.marker(ll).addTo(map).bindPopup(lastLabel).openPopup();
+  if (window._ipCircle) map.removeLayer(window._ipCircle);
+  window._ipCircle = L.circle(ll, { radius: ringRadius(), color: '#5b8cff', weight: 1, fillColor: '#5b8cff', fillOpacity: 0.12 }).addTo(map);
+  /* 常显标签直接写在图钉上方，点一下才弹出详情（自动弹窗会盖掉半张图） */
+  window._ipMarker = L.marker(ll, { icon: PIN }).addTo(map)
+    .bindTooltip(lastTag, { permanent: true, direction: 'top', offset: [0, -24], className: 'pin-tag' })
+    .bindPopup(popupNode(lastTitle, lastSub, lastCoord));
+  document.getElementById('mapNote').textContent = noteFor(curKey);
 }
 function setSource(key) {
-  if (key === curKey) return;
+  if (!SOURCES[key]) return;
+  if (key === curKey) { placeMarker(); return; }
   if (cur) map.removeLayer(cur);
   var s = SOURCES[key];
   if (!layers[key]) {
@@ -95,16 +130,26 @@ function setSource(key) {
     layers[key].on('tileload', function(){ tileOk = true; });
   }
   cur = layers[key]; curKey = key; cur.addTo(map);
-  document.querySelectorAll('#mnav button').forEach(function(b){ b.classList.toggle('active', b.dataset.src === key); });
-  document.getElementById('mapNote').textContent = s.note;
+  document.getElementById('mapNote').textContent = noteFor(key);
   placeMarker();
   armFallback(key);
 }
-document.querySelectorAll('#mnav button').forEach(function(b){
-  b.addEventListener('click', function(){ setSource(b.dataset.src); });
+/* zoom 6 = 国家/区域尺度：能一眼看出这个 IP 落在哪个国家哪个角落；
+   再放大到 12 反而只剩几条街，看不出位置（用户反馈「比例太大反而看不出来定位在哪」） */
+function applyIp(lat, lon, title, sub, coord, tag) {
+  lastWgs = [lat, lon];
+  lastTitle = title || (lat.toFixed(4) + ', ' + lon.toFixed(4));
+  lastSub = sub || '';
+  lastCoord = coord || (lat.toFixed(4) + ', ' + lon.toFixed(4));
+  lastTag = tag || lastTitle;
+  var ll = (curKey === 'gaode') ? wgs2gcj(lat, lon) : [lat, lon];
+  map.setView(ll, 6);
+  placeMarker();
+}
+map.on('zoomend', function () {
+  if (window._ipCircle) window._ipCircle.setRadius(ringRadius());
 });
-setSource(SOURCES[initSrc] ? initSrc : 'gaode');
-/* 接收宿主页消息：set-ip 定位 / set-src 切换瓦片源（lat/lon 为 WGS-84，高德源自动纠偏为 GCJ-02） */
+/* 宿主页消息：set-ip 定位 / set-src 切换瓦片源（lat/lon 均为 WGS-84） */
 window.addEventListener('message', function(ev) {
   try {
     var d = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data;
@@ -113,26 +158,18 @@ window.addEventListener('message', function(ev) {
     if (d.type !== 'set-ip') return;
     var lat = parseFloat(d.lat), lon = parseFloat(d.lon);
     if (!isFinite(lat) || !isFinite(lon)) return;
-    lastWgs = [lat, lon];
-    lastLabel = d.label || ('IP 位置 ' + lat.toFixed(4) + ', ' + lon.toFixed(4));
-    var ll = (curKey === 'gaode') ? wgs2gcj(lat, lon) : [lat, lon];
-    map.setView(ll, 13);
-    placeMarker();
+    applyIp(lat, lon, d.title, d.sub, d.coord, d.tag);
   } catch (e) {}
 });
-/* 兜底：postMessage 不可用时读 URL 参数 */
-var lastLabel = '';
-var qs = new URLSearchParams(location.search);
-if (qs.get('lat') && qs.get('lon')) {
+/* 兜底：postMessage 不可用时读 URL 参数（首次加载宿主页就是带参数进来的） */
+(function () {
+  var qs = new URLSearchParams(location.search);
   var lat = parseFloat(qs.get('lat')), lon = parseFloat(qs.get('lon'));
+  setSource(SOURCES[qs.get('src')] ? qs.get('src') : 'gaode');
   if (isFinite(lat) && isFinite(lon)) {
-    lastWgs = [lat, lon];
-    lastLabel = qs.get('label') || ('IP 位置 ' + lat.toFixed(4) + ', ' + lon.toFixed(4));
-    var ll2 = (curKey === 'gaode') ? wgs2gcj(lat, lon) : [lat, lon];
-    map.setView(ll2, 13);
-    placeMarker();
+    applyIp(lat, lon, qs.get('title') || '', qs.get('sub') || '', qs.get('coord') || '', qs.get('tag') || '');
   }
-}
+})();
 </script>
 </body>
 </html>

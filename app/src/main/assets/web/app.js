@@ -334,12 +334,54 @@ function startClock(offsetSec) {
 /* 本地 Leaflet 地图页（map.html）：瓦片源直连实测可用（OSM/天地图被墙或不允许 iframe，v1.6 移除） */
 let mapReady = false;
 let mapPending = false; // postIpToMap 时 iframe 尚未 load 的待发标记, load 回调里补发
+let mapSrcManual = false; // 用户点过瓦片源后不再按归属国自动切换
 
-function mapFrameUrl() {
+/* 高德瓦片境外实测只有空白图（成田 z13 仅 179 字节，北京 z13 有 15KB），
+   所以境内 IP 用高德、境外 IP 默认 Esri 街道，避免一进地图就是一张白纸 */
+function defaultMapSrc() {
+  const cc = ((state.info && state.info.country_code) || '').toUpperCase();
+  return cc === 'CN' ? 'gaode' : 'esri-street';
+}
+function currentMapTab() {
+  const b = document.querySelector('.mtab.active');
+  return b ? b.dataset.src : '';
+}
+function setMapTab(src) {
+  document.querySelectorAll('.mtab').forEach(x => x.classList.toggle('active', x.dataset.src === src));
+  const frame = $('mapFrame');
+  try { frame.contentWindow.postMessage(JSON.stringify({ type: 'set-src', src: src }), '*'); } catch (e) {}
+}
+/* 图钉气泡内容：标题 = IP，副标题 = 城市/省/国家 · ISP */
+function mapTitle() {
+  return (state.info && state.info.ip) || '';
+}
+function mapSub() {
+  const i = state.info || {};
+  const place = [i.city, i.region, i.country].filter(Boolean).join(', ');
+  const isp = i.isp && i.isp !== '--' ? i.isp : '';
+  const txt = [place, isp].filter(Boolean).join(' · ');
+  if (txt) return txt;
+  return typeof i.lat === 'number' && typeof i.lon === 'number' ? i.lat.toFixed(4) + ', ' + i.lon.toFixed(4) : '';
+}
+/* 图钉上的常显短标签：优先城市名，没有就退到 IP */
+function mapTag() {
+  const i = state.info || {};
+  return i.city || i.country || i.ip || '';
+}
+function mapCoord() {
+  const i = state.info || {};
+  return typeof i.lat === 'number' && typeof i.lon === 'number' ? i.lat.toFixed(4) + ', ' + i.lon.toFixed(4) : '';
+}
+// map.html 改动后必须把这个版本号加一：WebView 对同 URL 的 iframe 页面有缓存，
+// 只改 app.js?v= 不会让 iframe 重新加载，会出现"前端已更新、地图还是旧逻辑"的假象
+const MAP_VER = 25;
+function mapFrameUrl(src) {
   const lat = state.info && typeof state.info.lat === 'number' ? state.info.lat : 0;
   const lon = state.info && typeof state.info.lon === 'number' ? state.info.lon : 0;
-  return 'map.html?lat=' + encodeURIComponent(lat) + '&lon=' + encodeURIComponent(lon) +
-    '&label=' + encodeURIComponent('IP 位置 ' + lat.toFixed(4) + ', ' + lon.toFixed(4));
+  return 'map.html?v=' + MAP_VER + '&src=' + encodeURIComponent(src || defaultMapSrc()) +
+    '&lat=' + encodeURIComponent(lat) + '&lon=' + encodeURIComponent(lon) +
+    '&title=' + encodeURIComponent(mapTitle()) + '&sub=' + encodeURIComponent(mapSub()) +
+    '&coord=' + encodeURIComponent(mapCoord()) + '&tag=' + encodeURIComponent(mapTag());
 }
 
 function postIpToMap() {
@@ -351,8 +393,7 @@ function postIpToMap() {
   const frame = $('mapFrame');
   try {
     frame.contentWindow.postMessage(JSON.stringify({
-      type: 'set-ip', lat: lat, lon: lon,
-      label: 'IP 位置 ' + lat.toFixed(4) + ', ' + lon.toFixed(4)
+      type: 'set-ip', lat: lat, lon: lon, title: mapTitle(), sub: mapSub(), coord: mapCoord(), tag: mapTag()
     }), '*');
   } catch (e) {}
 }
@@ -360,19 +401,23 @@ function postIpToMap() {
 function renderMap() {
   const lat = state.info && typeof state.info.lat === 'number' ? state.info.lat : 0;
   const lon = state.info && typeof state.info.lon === 'number' ? state.info.lon : 0;
-  $('mapCoords').textContent = lat.toFixed(4) + ', ' + lon.toFixed(4);
+  const i = state.info || {};
+  const head = [i.city, i.country].filter(Boolean).join(' · ');
+  $('mapCoords').textContent = head || (lat.toFixed(2) + ', ' + lon.toFixed(2));
   const frame = $('mapFrame');
   if (!frame.src) {
     // 首次: 带上当前坐标直接加载, 省一次 postMessage 往返
     frame.src = mapFrameUrl();
     return;
   }
+  const want = mapSrcManual ? currentMapTab() : defaultMapSrc();
+  if (want && currentMapTab() !== want) setMapTab(want);
   postIpToMap();
 }
 
 // 页面一打开就预载地图页(默认中心), IP 查完后 postMessage 精准定位 —
 // 瓦片下载与 API 查询并行, 首次渲染显著提速
-$('mapFrame').src = 'map.html';
+$('mapFrame').src = 'map.html?v=' + MAP_VER;
 $('mapFrame').addEventListener('load', function () {
   mapReady = true;
   if (mapPending) { mapPending = false; postIpToMap(); }
@@ -380,10 +425,8 @@ $('mapFrame').addEventListener('load', function () {
 
 // 地图源切换：tab 只是把选择传给地图页内部，由 map.html 重建瓦片层
 document.querySelectorAll('.mtab').forEach(b => b.addEventListener('click', function () {
-  document.querySelectorAll('.mtab').forEach(x => x.classList.remove('active'));
-  this.classList.add('active');
-  const frame = $('mapFrame');
-  try { frame.contentWindow.postMessage(JSON.stringify({ type: 'set-src', src: this.dataset.src }), '*'); } catch (e) {}
+  mapSrcManual = true; // 手动选源后, 换 IP 也不再自动改源
+  setMapTab(this.dataset.src);
 }));
 
 /* ---------------- 纯净度渲染 ---------------- */
@@ -405,8 +448,8 @@ function renderPurity(p) {
   const desc = p.score >= 85 ? '纯净度优秀，直连该 IP 风控极低'
     : p.score >= 70 ? '纯净度良好，大部分场景可用'
     : p.score >= 50 ? '存在一定风控信号，注意识别' : '纯净度低，高风险';
-  const srcTxt = p.source === 'fallback' ? '本地启发（未取到信誉数据）' : p.source;
-  $('hpDesc').textContent = desc + ' · 依据 ' + srcTxt;
+  /* 数据源标注默认不显示（用户反馈那行没意义）；只有掉到本地启发式时才提示，免得把猜测当结论 */
+  $('hpDesc').textContent = p.source === 'fallback' ? desc + ' · 本地启发（未取到信誉数据）' : desc;
   $('hpDesc').style.color = p.levelColor;
 }
 

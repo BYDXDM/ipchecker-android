@@ -16,7 +16,7 @@
   --radius:16px;
 }
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
-html,body{background:var(--bg);color:var(--txt);font-family:-apple-system,"PingFang SC","Microsoft YaHei",Roboto,Segoe UI,sans-serif;line-height:1.5;min-height:100%}
+html,body{background:var(--bg);color:var(--txt);font-family:-apple-system,"PingFang SC","Microsoft YaHei",Roboto,Segoe UI,sans-serif;line-height:1.5;min-height:100%;overflow-x:hidden}
 body{padding-bottom:40px}
 
 /* 顶部 */
@@ -74,8 +74,9 @@ body{padding-bottom:40px}
 #loadingText{color:var(--sub);font-size:13px}
 
 /* tabs */
-.tabs{display:flex;gap:10px;margin-bottom:16px}
-.tab{flex:1;background:var(--card2);border:1px solid var(--line);color:var(--sub);padding:12px;border-radius:12px;cursor:pointer;font-size:13px;transition:.2s}
+.tabs{display:flex;gap:10px;margin-bottom:16px;min-width:0}
+/* 三个 tab 必须平分一行：IPv6 地址很长，min-width:0 + 省略号防止把整页撑出横向滚动 */
+.tab{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--card2);border:1px solid var(--line);color:var(--sub);padding:12px;border-radius:12px;cursor:pointer;font-size:13px;transition:.2s}
 .tab span{font-family:monospace}
 .tab.active{background:linear-gradient(135deg,#1f2d52,#16213b);color:#fff;border-color:var(--acc)}
 .tab.active span{color:var(--acc)}
@@ -94,12 +95,15 @@ body{padding-bottom:40px}
 .clock-utc{color:var(--sub);font-size:12px}
 
 /* map */
-.map-coords{color:var(--sub);font-size:12px;font-family:monospace}
+/* 头部一行放下「归属地点 + 城市/坐标 + 拖动手柄」：标题不换行，坐标过长用省略号 */
+#mapCard .card-head-row .card-title{white-space:nowrap}
+.map-coords{flex:1 1 auto;min-width:0;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--sub);font-size:12px;font-family:monospace}
 .map-tabs{display:flex;gap:8px;margin:10px 0}
 .mtab{background:var(--card2);border:1px solid var(--line);color:var(--sub);padding:6px 12px;border-radius:8px;cursor:pointer;font-size:12px;transition:.2s}
 .mtab.active{color:#fff;border-color:var(--acc);background:#1f2d52}
-.map-wrap{position:relative;width:100%;padding-top:56.25%;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:#0d1220}
-.map-frame{position:absolute;inset:0;width:100%;height:100%;border:0}
+.map-wrap{position:relative;width:100%;padding-top:68%;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:#0d1220}
+/* translateZ(0)：WebView 在页面滚动时经常不重绘 iframe 内容（地图变空白），提成独立合成层可解 */
+.map-frame{position:absolute;inset:0;width:100%;height:100%;border:0;transform:translateZ(0)}
 
 /* score ring */
 .score-row{display:flex;align-items:center;gap:22px;flex-wrap:wrap;margin-bottom:8px}

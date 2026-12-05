@@ -31,7 +31,9 @@ gradle assembleRelease
 
 ## 修改网页
 直接编辑 `app/src/main/assets/web/` 下的 `index.html` / `style.css` / `app.js`，重新构建即可。
-改了 `app.js` 记得把 `index.html` 里的 `app.js?v=NN` 一起加一，否则 WebView 缓存会继续用旧脚本。
+改了 `app.js` / `style.css` 记得把 `index.html` 里对应的 `?v=NN` 一起加一，否则 WebView 缓存会继续用旧脚本。
+改了 `map.html`（地图页在 iframe 里单独加载）还要把 `app.js` 顶部的 `MAP_VER` 加一，它拼进 iframe 的 URL 破缓存——
+只改 `app.js?v=` 不会让 iframe 重新加载，会出现「前端已更新、地图还是旧逻辑」的假象。
 
 ## 纯净度后端（`worker/`）
 
