@@ -35,44 +35,57 @@ gradle assembleRelease
 
 ## 纯净度后端（`worker/`）
 
-纯净度不是本地算出来的：`app.js` 把被查询的 IP 发到 `PURITY_PROXY`（Cloudflare Worker），
-由它聚合两家 IP 信誉库，再把归一化后的结果返回前端打分。API Key 只存在 Worker 的环境变量里，
-不会随 APK 下发。
+纯净度不是本地算出来的：`app.js` 把被查询的 IP 发到 `PURITY_PROXY`（Cloudflare Pages 的
+advanced mode `_worker.js`），由它聚合多个 IP 信誉源，再把归一化后的结果返回前端打分。
+API Key 只存在 Pages 的环境变量里，不会随 APK 下发。
 
 ### 数据源
 | 源 | 用途 | 免费额度 | 是否需要 Key |
 |---|---|---|---|
-| [ipapi.is](https://ipapi.is/) | 归属地 + 数据中心/VPN/代理/TOR/滥用/爬虫标记 | 1000 次/天 | 可选；不带 Key 只返回 11 个字段（没有 flag） |
-| [proxycheck.io](https://proxycheck.io/) | 代理/VPN/TOR 判定 + 风险分 + 归属地 | 1000 次/天 | 可选；匿名可用 |
+| [ipapi.is](https://ipapi.is/) | 归属地 + 数据中心/VPN/代理/TOR/滥用/爬虫标记 | 1000 次/天 | 可选；匿名只回 11 个字段，flag 全是 `false` |
+| [ip-api.com](http://ip-api.com/docs/api:json) | 归属地 + 托管/代理/移动标记 | 匿名免费（45 次/分钟，仅 http） | 否 |
+| [Tor 出口列表](https://check.torproject.org/torbulkexitlist) | 精确判定 TOR 出口 | 无限制（纯文本约 20 KB，缓存 1 小时） | 否 |
+| [proxycheck.io](https://proxycheck.io/) | 代理/VPN/TOR 判定 + 风险分 | 1000 次/天 | **实际必须**：匿名从数据中心出口请求返回 `{"status":"denied"}` |
 
-两家并行请求，任一成功即可返回：归属地优先取 ipapi.is，标记取并集，风险分取较大值，
-类型按 TOR > VPN > 托管 > 代理 的优先级取。两家全挂才回 502，此时 App 退回本地关键词启发
-（界面会标注「依据 本地启发（未取到信誉数据）」）。
+所有源并行请求，任一成功即可返回：归属地优先取 ipapi.is（其次 ip-api.com），标记取并集，
+风险分取较大值，类型按 TOR > VPN > 托管 > 代理 取最具体的一个。全部失败才回 502，
+此时 App 退回本地关键词启发（界面标注「依据 本地启发（未取到信誉数据）」）；个别源失败会在
+响应里带 `failures` 数组，不再静默降级。
+
+配了 `IPAPIIS_KEY` 后 ipapi.is 才会返回 `is_vpn` / `is_abuser` 等精确标记 —— 没有 Key 时
+VPN 只能靠 ip-api.com 的 `hosting` / `proxy` 推断，这是当前误判的主要来源。
 
 ### 接口
-- `GET /lookup?ip=<IPv4|IPv6>` → `{ success, ip, sources, data: { geo, flags, risk, abuse, type, keyed }, ts }`
+- `GET /lookup?ip=<IPv4|IPv6>` → `{ success, ip, sources, data: { geo, flags, risk, abuse, type, keyed }, ts }`（有源失败时多一个 `failures`）
 - `GET /health` → 探测哪些源带 Key 生效、当前缓存 TTL
 - `OPTIONS` → 204，CORS 全开
 
-边缘缓存按 IP 计 1 小时（`CACHE_TTL`），所以同一个 IP 反复查不会重复消耗上游额度。
+Worker 内部用 Cache API 按 IP 缓存 1 小时（`CACHE_TTL`，键里带 `CACHE_VERSION`，改归一化逻辑
+就把版本号加一让旧条目自然过期），所以同一个 IP 反复查不会重复消耗上游额度。
 
-### 部署
+### 部署（Cloudflare Pages）
 ```bash
 cd worker
-npx wrangler deploy                      # 需要先 wrangler login 或设 CLOUDFLARE_API_TOKEN
-npx wrangler secret put IPAPIIS_KEY      # 可选，提升 ipapi.is 的字段完整度
-npx wrangler secret put PROXYCHECK_KEY   # 可选，提升 proxycheck.io 额度
+npm install                                   # 只为拿 wrangler
+# 首次：npx wrangler pages project create ipdetector-purity --production-branch main
+npm run deploy:pages                          # 打包 + 上传 → https://ipdetector-purity.pages.dev
 ```
-部署后域名要和 `app.js` 里的 `PURITY_PROXY` 一致。没有 wrangler 时也可以在 Cloudflare 控制台
-Workers → 创建服务 → 粘贴 `worker/src/index.js` → 设置变量，效果相同。
+需要 `CLOUDFLARE_API_TOKEN` 环境变量（或先 `wrangler login`）。环境变量/密钥在 Pages 项目
+→ Settings → Variables and Secrets 里配（`IPAPIIS_KEY`、`PROXYCHECK_KEY`、可选 `CACHE_TTL`），
+改完重新 deploy 一次生效。部署后域名要和 `app.js` 里的 `PURITY_PROXY` 一致。
+
+> 为什么不是 Workers：这两个 Cloudflare 账户下**任何** workers.dev 脚本（包括 5 行 hello world、
+> legacy service-worker 格式、版本预览地址）都返回 `500 error code: 1101`，第三方视角（r.jina.ai）
+> 复现同样结果，`wrangler tail` 连得上却收不到任何事件 —— 故障发生在脚本启动之前，与代码无关。
+> 同一份代码用 Pages advanced mode 部署立刻正常，所以生产走 Pages。
 
 ### 本地自测
 ```bash
 cd worker
-node test-normalize.mjs   # 夹具断言：双源合并、匿名响应兼容、502 降级、边缘缓存命中
-node test-local.mjs       # 真实网络冒烟，需要能直连两家 API
+npm test                  # 夹具断言：多源合并、匿名降级、502、CORS、缓存命中 + 前端打分契约
+node test-local.mjs       # 真实网络冒烟，需要能直连上述 API
 ```
 
 ### 隐私
-查询任意 IP 时，只有被查询的那个 IP 字符串会发往 Cloudflare Worker 与上述两家信誉库；
-不做任何客户端标识、不记录访问日志（Worker 未启用日志）、响应仅缓存 IP → 信誉结果。
+查询任意 IP 时，只有被查询的那个 IP 字符串会发往 Cloudflare Pages 与上述信誉源；
+不做任何客户端标识、不记录访问日志、响应只缓存 IP → 信誉结果。

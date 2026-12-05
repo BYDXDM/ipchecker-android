@@ -30,14 +30,6 @@ const code = [
 ].join('\n');
 const { mapProxyResult } = new Function(code + '\nreturn { mapProxyResult };')();
 
-// 真网不可达时用夹具，保证这条测试在离线环境也能跑
-const realFetch = globalThis.fetch;
-const live = await (async () => {
-  try { return await realFetch('https://proxycheck.io/v2/8.8.8.8?vpn=1&asn=1&risk=1'); } catch { return null; }
-})();
-globalThis.fetch = realFetch;
-if (!live) console.warn('(offline: 跳过真网取样，仅用夹具)');
-
 const torBody = { success: true, ip: '185.220.101.1', sources: ['ipapi.is', 'proxycheck.io'],
   data: { geo: { city: 'Berlin', country_code: 'DE', lat: 52.52, lon: 13.405, org: 'Artikel10 e.V', asn: 'AS60729' },
     flags: { datacenter: true, vpn: false, proxy: false, tor: true, abuser: true, crawler: false, mobile: false, bogon: false },
@@ -58,9 +50,17 @@ const clean = mapProxyResult(cleanBody);
 assert.ok(clean.score >= 70, '8.8.8.8 应判高分，实得 ' + clean.score);
 assert.ok(clean.score > tor.score);
 
+// 线上真实情况：ip-api.com 把 8.8.8.8 也标成 proxy，已属数据中心时不能重复满额扣分
+const dcProxy = mapProxyResult({ success: true, sources: ['ipapi.is', 'ip-api.com', 'tor-exit-list'],
+  data: { geo: { city: 'Mountain View', lat: 37.386, lon: -122.084 },
+    flags: { datacenter: true, vpn: false, proxy: true, tor: false, abuser: false },
+    risk: null, abuse: 0, type: 'hosting', keyed: false } });
+assert.ok(dcProxy.score >= 60, '数据中心 + 代理标记不应判成高风险，实得 ' + dcProxy.score);
+assert.ok(dcProxy.score < clean.score, '代理标记应扣分，但不能重复满额扣分');
+
 // 字段缺失也不能崩，且要能降级成"无信号"
 const empty = mapProxyResult({ success: true, data: {} });
 assert.ok(empty.score > 0 && empty.score <= 98);
 assert.deepEqual(empty.flags, {});
 
-console.log('frontend map contract passed: tor=' + tor.score + ' clean=' + clean.score + ' empty=' + empty.score);
+console.log('frontend map contract passed: tor=' + tor.score + ' clean=' + clean.score + ' dcProxy=' + dcProxy.score + ' empty=' + empty.score);

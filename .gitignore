@@ -16,6 +16,12 @@ make_icon.py
 # 本地打包产物
 __release/
 
+# Worker 本地依赖与构建产物
+worker/node_modules/
+worker/dist/
+worker/pages-dist/
+worker/.wrangler/
+
 # 本机 SDK 路径
 local.properties
 *.keystore

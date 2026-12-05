@@ -129,11 +129,11 @@ function isDcByKw(org, isp) { const o = (org || '').toLowerCase(), i = (isp || '
 function isVpnish(org, isp) { const o = (org || '').toLowerCase(), i = (isp || '').toLowerCase(); return VPN_KW.some(k => o.includes(k) || i.includes(k)); }
 
 /* ---- 信誉代理 Worker ---- */
-const PURITY_PROXY = 'https://ipdetector-purity.1161467182.workers.dev';
+const PURITY_PROXY = 'https://ipdetector-purity.pages.dev';
 
 /* ---------------- 纯净度评分（优先走 Worker 真实分，兜底本地启发） ---------------- */
 async function getPurity(ip) {
-  // 1. 优先调 Worker 信誉代理（ipapi.is + proxycheck.io 服务端聚合）
+  // 1. 优先调信誉代理（ipapi.is + ip-api.com + Tor 出口列表服务端聚合）
   try {
     const resp = await fetchT(PURITY_PROXY + '/lookup?ip=' + encodeURIComponent(ip), { mode: 'cors' });
     if (resp.ok) {
@@ -180,9 +180,12 @@ function mapProxyResult(d) {
   add('托管商 / 数据中心', hosting ? 72 : 6, !hosting,
     hosting ? '该 IP 属于云服务/托管商（数据中心）。' : '家用/移动/运营商接入，非托管商。');
 
-  const proxyVal = isTor ? 92 : (isVpn ? 88 : (isProxy ? 80 : 8));
-  add('代理 / VPN / TOR', proxyVal, proxyVal < 50,
-    isTor ? 'TOR 出口节点。' : isVpn ? 'VPN 出口节点。' : isProxy ? '已知开放代理。' : '未见代理/VPN/TOR 出口特征。');
+  // 已是数据中心时不再叠加"开放代理"满额扣分：同一份证据（云机房）重复计两次会把评分压得过低
+  const proxyVal = isTor ? 92 : (isVpn ? 88 : (isProxy ? (hosting ? 45 : 80) : 8));
+  add('代理 / VPN / TOR', proxyVal, !(isTor || isVpn || isProxy),
+    isTor ? 'TOR 出口节点。' : isVpn ? 'VPN 出口节点。'
+      : isProxy ? (hosting ? '被标记为开放代理（同时属数据中心，已计入托管项）。' : '已知开放代理。')
+        : '未见代理/VPN/TOR 出口特征。');
 
   add('滥用 / 黑名单', abuser ? 78 : 8, !abuser,
     abuser ? ('被滥用情报源标记' + (abuseCnt ? '（' + abuseCnt + ' 个来源）' : '') + '。') : '未见滥用/黑名单记录。');
