@@ -111,6 +111,10 @@ async function lookupIpapi(ip, env) {
 
   // 匿名响应里 company / asn 是字符串（"Google LLC" / "AS15169 Google LLC"），
   // 带 key 的完整响应里才是对象（含 type 字段），两种都要吃得下
+  // 带 key 的完整响应把归属地放在 location 里（country/city/latitude/...），
+  // 匿名响应是平铺的（country/city/lat/lon，且没有 country_code），两种都要吃得下
+  const loc = d.location && typeof d.location === 'object' ? d.location : null;
+  const pick = (nested, flat) => (loc && loc[nested] !== undefined ? loc[nested] : d[flat]);
   const company = typeof d.company === 'object' && d.company ? d.company : {};
   const asn = typeof d.asn === 'object' && d.asn ? d.asn : {};
   const companyName = typeof d.company === 'string' ? d.company : company.name || '';
@@ -122,13 +126,13 @@ async function lookupIpapi(ip, env) {
     // 匿名请求只有 11 个字段，flags 全为 false 时由调用方按"无信号"处理
     keyed: !!env.IPAPIIS_KEY,
     geo: {
-      country: d.country || '',
-      country_code: d.country_code || d.country_code2 || '',
-      region: d.state || d.region || '',
-      city: d.city || '',
-      lat: num(d.latitude !== undefined ? d.latitude : d.lat),
-      lon: num(d.longitude !== undefined ? d.longitude : d.lon),
-      timezone: d.timezone || '',
+      country: pick('country', 'country') || '',
+      country_code: pick('country_code', 'country_code') || d.country_code2 || '',
+      region: pick('state', 'state') || d.region || '',
+      city: pick('city', 'city') || '',
+      lat: num(pick('latitude', 'latitude') !== undefined ? pick('latitude', 'latitude') : d.lat),
+      lon: num(pick('longitude', 'longitude') !== undefined ? pick('longitude', 'longitude') : d.lon),
+      timezone: pick('timezone', 'timezone') || '',
       asn: asn.asn || (asnText.split(' ')[0] || ''),
       org: companyName || asn.org || '',
       isp: companyName || '',
@@ -267,14 +271,18 @@ async function lookupProxycheck(ip, env) {
 /* ---------------- 合并 ---------------- */
 
 function mergeParts(parts) {
+  // 带 key 的 ipapi.is 是权威源：ip-api.com 免费版会误报（实测把 8.8.8.8 标成 proxy=true），
+  // 权威源在场时它只留作 geo 兜底，信誉标记和 type 不参与合并
+  const authority = parts.find((p) => p.source === 'ipapi.is' && p.keyed && p.geo);
   // 主源优先取 geo（ipapi.is 字段更全），信誉信号取并集，风险分取最大值
-  const primary = parts.find((p) => p.source === 'ipapi.is' && p.geo) || parts.find((p) => p.geo) || parts[0];
+  const primary = authority || parts.find((p) => p.source === 'ipapi.is' && p.geo) || parts.find((p) => p.geo) || parts[0];
   const flags = { datacenter: false, vpn: false, proxy: false, tor: false, abuser: false, crawler: false, mobile: false, bogon: false };
   let risk = null;
   let abuse = 0;
   let type = null;
 
   for (const p of parts) {
+    if (authority && p.source === 'ip-api.com') continue;
     for (const k of Object.keys(flags)) {
       if (p.flags && p.flags[k]) flags[k] = true;
     }

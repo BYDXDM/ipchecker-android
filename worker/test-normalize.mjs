@@ -19,6 +19,25 @@ const jsonFixtures = {
     asn: 'AS15169 Google LLC', city: 'Mountain View', state: 'California',
     country: 'United States', latitude: 37.38605, longitude: -122.08385, timezone: 'America/Los_Angeles',
   },
+  // 带 key 的完整响应：归属地在 location 里，company/asn 是对象
+  'api.ipapi.is/?q=104.28.0.1': {
+    ip: '104.28.0.1', hostname: '', is_bogon: false, is_mobile: false, is_satellite: false,
+    is_anycast: false, is_crawler: false, is_datacenter: true, is_tor: false, is_proxy: false,
+    is_vpn: false, is_abuser: false,
+    datacenter: { datacenter: 'Cloudflare', network: '104.28.0.0/16' },
+    company: { name: 'Cloudflare, Inc.', type: 'hosting', abuser_score: '0 (Very Low)' },
+    asn: { asn: 13335, org: 'Cloudflare, Inc.', type: 'hosting' },
+    abuse: { name: 'Cloudflare, Inc.', email: 'abuse@cloudflare.com' },
+    location: { continent: 'NA', country: 'United States', country_code: 'US', state: 'California',
+      city: 'San Jose', latitude: 37.3394, longitude: -121.895, timezone: 'America/Los_Angeles' },
+  },
+  // 免费源对同一个 IP 的误报（proxy=true）
+  'ip-api.com/json/104.28.0.1': {
+    status: 'success', query: '104.28.0.1', country: 'United States', countryCode: 'US',
+    regionName: 'California', city: 'San Jose', lat: 37.3394, lon: -121.895,
+    timezone: 'America/Los_Angeles', isp: 'Cloudflare, Inc.', org: 'Cloudflare, Inc.',
+    as: 'AS13335 Cloudflare, Inc.', hosting: true, proxy: true, mobile: false,
+  },
   'ip-api.com/json/185.220.101.1': {
     status: 'success', query: '185.220.101.1', country: 'Germany', countryCode: 'DE',
     regionName: 'Berlin', city: 'Berlin', lat: 52.52, lon: 13.405, timezone: 'Europe/Berlin',
@@ -85,6 +104,18 @@ assert.equal(body.data.flags.tor, false);
 assert.equal(body.data.risk, null);
 assert.equal(body.data.keyed, false);
 assert.equal(calls.some((u) => u.includes('proxycheck.io')), false);
+
+// 2b) 带 IPAPIIS_KEY：归属地取 location 嵌套字段，ip-api.com 的误报 proxy 被忽略
+res = await lookup('104.28.0.1', { IPAPIIS_KEY: 'k' });
+body = await res.json();
+assert.equal(body.data.keyed, true);
+assert.equal(body.data.geo.city, 'San Jose');
+assert.equal(body.data.geo.country_code, 'US');
+assert.equal(body.data.geo.lat, 37.3394);
+assert.equal(body.data.geo.isp, 'Cloudflare, Inc.');
+assert.equal(body.data.flags.datacenter, true);
+assert.equal(body.data.flags.proxy, false);
+assert.equal(body.data.type, 'hosting');
 
 // 3) 上游全挂 -> 502，而不是假装成功
 globalThis.fetch = async () => { throw new Error('network down'); };
