@@ -57,6 +57,13 @@ API Key 只存在 Pages 的环境变量里，不会随 APK 下发。
 配了 `IPAPIIS_KEY` 后 ipapi.is 才会返回 `is_vpn` / `is_abuser` 等精确标记 —— 没有 Key 时
 VPN 只能靠 ip-api.com 的 `hosting` / `proxy` 推断，这是当前误判的主要来源。
 
+⚠ 带 Key 时 ipapi.is 的归属地放在 `location` 嵌套对象里（`location.country_code` / `location.city` /
+`location.latitude`…），匿名响应才是平铺的 `country` / `city` / `lat`。`lookupIpapi` 两种形态都兼容，
+只读平铺字段的话配上 Key 后 geo 会全空、静默退回 ip-api.com。
+
+⚠ ip-api.com 免费版会误报信誉标记（实测把 8.8.8.8、104.28.0.1 都标成 `proxy: true`），所以一旦有
+keyed 的 ipapi.is，它只留作 geo 兜底，标记与类型不参与合并（见 `mergeParts` 里的 `authority`）。
+
 ### 接口
 - `GET /lookup?ip=<IPv4|IPv6>` → `{ success, ip, sources, data: { geo, flags, risk, abuse, type, keyed }, ts }`（有源失败时多一个 `failures`）
 - `GET /health` → 探测哪些源带 Key 生效、当前缓存 TTL

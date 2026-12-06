@@ -23,7 +23,7 @@ const CORS = {
 const FETCH_TIMEOUT_MS = 6000;
 const UA = 'ipdetector-purity/1.0 (+https://github.com/BYDXDM/ipchecker-android)';
 // 归一化逻辑变更时加一：缓存键跟着变，旧条目自然失效
-const CACHE_VERSION = 'v2';
+const CACHE_VERSION = 'v3';
 
 export default {
   async fetch(request, env, ctx) {
