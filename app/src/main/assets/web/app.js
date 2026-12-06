@@ -180,11 +180,12 @@ function mapProxyResult(d) {
   add('托管商 / 数据中心', hosting ? 72 : 6, !hosting,
     hosting ? '该 IP 属于云服务/托管商（数据中心）。' : '家用/移动/运营商接入，非托管商。');
 
-  // 已是数据中心时不再叠加"开放代理"满额扣分：同一份证据（云机房）重复计两次会把评分压得过低
-  const proxyVal = isTor ? 92 : (isVpn ? 88 : (isProxy ? (hosting ? 45 : 80) : 8));
+  // 代理标记按"已知出口"统一计 45：住宅代理是最常见的付费出口，满额扣分（80）会把它压到 70 以下，
+  // 与真正的高风险（TOR/VPN/滥用）混为一谈；数据中心本身已在上一项扣过 72，不必重复满额
+  const proxyVal = isTor ? 92 : (isVpn ? 88 : (isProxy ? 45 : 8));
   add('代理 / VPN / TOR', proxyVal, !(isTor || isVpn || isProxy),
     isTor ? 'TOR 出口节点。' : isVpn ? 'VPN 出口节点。'
-      : isProxy ? (hosting ? '被标记为开放代理（同时属数据中心，已计入托管项）。' : '已知开放代理。')
+      : isProxy ? (hosting ? '被标记为已知代理（同时属数据中心，托管项已计分）。' : '被标记为已知代理出口。')
         : '未见代理/VPN/TOR 出口特征。');
 
   add('滥用 / 黑名单', abuser ? 78 : 8, !abuser,
